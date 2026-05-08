@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard - Análise de Temperatura IoT</title>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      font-family: Arial, sans-serif;
+    }
+
+    body {
+      background: #f4f6f9;
+      color: #333;
+      padding: 16px;
+    }
+
+    .container {
+      max-width: 1600px;
+      margin: auto;
+    }
+
+    .header {
+      margin-bottom: 20px;
+    }
+
+    .header h1 {
+      font-size: 28px;
+      margin-bottom: 8px;
+    }
+
+    .header p {
+      color: #666;
+    }
+
+    .filters {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .filter-card,
+    .card {
+      background: white;
+      border-radius: 14px;
+      padding: 16px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    }
+
+    .filter-card label {
+      display: block;
+      margin-bottom: 8px;
+      font-weight: bold;
+    }
+
+    .filter-card input,
+    .filter-card select,
+    .filter-card button {
+      width: 100%;
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid #ccc;
+    }
+
+    .filter-card button {
+      background: #1f4e79;
+      color: white;
+      border: none;
+      cursor: pointer;
+      font-weight: bold;
+    }
+
+    .filter-card button:hover {
+      opacity: 0.9;
+    }
+
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    .kpi {
+      background: white;
+      padding: 20px;
+      border-radius: 14px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    }
+
+    .kpi h3 {
+      font-size: 14px;
+      color: #777;
+      margin-bottom: 8px;
+    }
+
+    .kpi p {
+      font-size: 28px;
+      font-weight: bold;
+      color: #1f4e79;
+    }
+
+    .charts {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+      gap: 20px;
+    }
+
+    .chart-container {
+      background: white;
+      border-radius: 14px;
+      padding: 16px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    }
+
+    .chart-container h2 {
+      margin-bottom: 14px;
+      font-size: 18px;
+    }
+
+    canvas {
+      width: 100% !important;
+      height: 320px !important;
+    }
+
+    .table-container {
+      margin-top: 20px;
+      background: white;
+      border-radius: 14px;
+      padding: 16px;
+      overflow-x: auto;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    th, td {
+      padding: 10px;
+      border-bottom: 1px solid #ddd;
+      text-align: left;
+      font-size: 14px;
+    }
+
+    th {
+      background: #1f4e79;
+      color: white;
+    }
+
+    .analysis-box {
+      margin-bottom: 20px;
+      background: white;
+      border-radius: 14px;
+      padding: 20px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+      line-height: 1.6;
+    }
+
+    .analysis-box ul {
+      padding-left: 20px;
+      margin-top: 10px;
+    }
+
+    @media (max-width: 768px) {
+      .header h1 {
+        font-size: 22px;
+      }
+
+      .kpi p {
+        font-size: 22px;
+      }
+
+      canvas {
+        height: 260px !important;
+      }
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+
+  <div class="header">
+    <h1>Dashboard de Temperatura IoT</h1>
+    <p>Análise operacional baseada exclusivamente nos dados da planilha CSV.</p>
+  </div>
+
+  <div class="analysis-box">
+    <h2>Análise Inicial do Processo</h2>
+    <ul>
+      <li>A base contém registros de temperatura coletados por sensores IoT.</li>
+      <li>Os dados possuem medições de ambientes internos (In) e externos (Out).</li>
+      <li>O monitoramento contínuo permite acompanhar estabilidade térmica e comportamento operacional ao longo do tempo.</li>
+      <li>O dashboard permite identificar tendências, picos de temperatura e diferenças entre ambientes internos e externos.</li>
+      <li>Todas as análises são geradas apenas com os dados existentes na planilha, sem criação de informações artificiais.</li>
+    </ul>
+  </div>
+
+  <div class="filters">
+
+    <div class="filter-card">
+      <label>Carregar CSV</label>
+      <input type="file" id="csvFile" accept=".csv" />
+    </div>
+
+    <div class="filter-card">
+      <label>Filtro In/Out</label>
+      <select id="filterType">
+        <option value="All">Todos</option>
+        <option value="In">In</option>
+        <option value="Out">Out</option>
+      </select>
+    </div>
+
+    <div class="filter-card">
+      <label>Data Inicial</label>
+      <input type="date" id="startDate" />
+    </div>
+
+    <div class="filter-card">
+      <label>Data Final</label>
+      <input type="date" id="endDate" />
+    </div>
+
+    <div class="filter-card">
+      <label>Atualizar Dashboard</label>
+      <button onclick="applyFilters()">Aplicar Filtros</button>
+    </div>
+
+  </div>
+
+  <div class="kpis">
+    <div class="kpi">
+      <h3>Total de Registros</h3>
+      <p id="totalRegistros">0</p>
+    </div>
+
+    <div class="kpi">
+      <h3>Temperatura Média</h3>
+      <p id="tempMedia">0°C</p>
+    </div>
+
+    <div class="kpi">
+      <h3>Temperatura Máxima</h3>
+      <p id="tempMax">0°C</p>
+    </div>
+
+    <div class="kpi">
+      <h3>Temperatura Mínima</h3>
+      <p id="tempMin">0°C</p>
+    </div>
+  </div>
+
+  <div class="charts">
+
+    <div class="chart-container">
+      <h2>Evolução da Temperatura</h2>
+      <canvas id="lineChart"></canvas>
+    </div>
+
+    <div class="chart-container">
+      <h2>Distribuição In x Out</h2>
+      <canvas id="pieChart"></canvas>
+    </div>
+
+    <div class="chart-container">
+      <h2>Média de Temperatura por Tipo</h2>
+      <canvas id="barChart"></canvas>
+    </div>
+
+    <div class="chart-container">
+      <h2>Volume de Registros por Dia</h2>
+      <canvas id="dailyChart"></canvas>
+    </div>
+
+  </div>
+
+  <div class="table-container">
+    <h2 style="margin-bottom: 15px;">Amostra dos Dados</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Data</th>
+          <th>Temperatura</th>
+          <th>Tipo</th>
+        </tr>
+      </thead>
+      <tbody id="tableBody"></tbody>
+    </table>
+  </div>
+
+</div>
+
+<script>
+
+let originalData = [];
+let filteredData = [];
+
+let lineChart;
+let pieChart;
+let barChart;
+let dailyChart;
+
+function parseDate(dateString) {
+  const parts = dateString.split(' ');
+  const dateParts = parts[0].split('-');
+
+  return new Date(
+    dateParts[2],
+    dateParts[1] - 1,
+    dateParts[0]
+  );
+}
+
+function formatDate(date) {
+  return date.toISOString().split('T')[0];
+}
+
+function loadCSV(file) {
+  Papa.parse(file, {
+    header: true,
+    skipEmptyLines: true,
+    complete: function(results) {
+
+      originalData = results.data.map(row => ({
+        date: row['noted_date'],
+        parsedDate: parseDate(row['noted_date']),
+        temp: Number(row['temp']),
+        type: row['out/in']
+      })).filter(row => !isNaN(row.temp));
+
+      filteredData = [...originalData];
+
+      setDateFilters();
+      updateDashboard(filteredData);
+    }
+  });
+}
+
+function setDateFilters() {
+  const dates = filteredData.map(d => d.parsedDate);
+
+  const minDate = new Date(Math.min(...dates));
+  const maxDate = new Date(Math.max(...dates));
+
+  document.getElementById('startDate').value = formatDate(minDate);
+  document.getElementById('endDate').value = formatDate(maxDate);
+}
+
+function applyFilters() {
+
+  const type = document.getElementById('filterType').value;
+  const startDate = new Date(document.getElementById('startDate').value);
+  const endDate = new Date(document.getElementById('endDate').value);
+
+  filteredData = originalData.filter(item => {
+
+    const matchesType = type === 'All' || item.type === type;
+
+    const matchesDate =
+      item.parsedDate >= startDate &&
+      item.parsedDate <= endDate;
+
+    return matchesType && matchesDate;
+  });
+
+  updateDashboard(filteredData);
+}
+
+function updateDashboard(data) {
+
+  if (!data.length) {
+    alert('Nenhum dado encontrado para os filtros selecionados.');
+    return;
+  }
+
+  const total = data.length;
+  const avgTemp = (
+    data.reduce((sum, item) => sum + item.temp, 0) / total
+  ).toFixed(2);
+
+  const maxTemp = Math.max(...data.map(d => d.temp));
+  const minTemp = Math.min(...data.map(d => d.temp));
+
+  document.getElementById('totalRegistros').innerText = total.toLocaleString();
+  document.getElementById('tempMedia').innerText = avgTemp + '°C';
+  document.getElementById('tempMax').innerText = maxTemp + '°C';
+  document.getElementById('tempMin').innerText = minTemp + '°C';
+
+  updateTable(data);
+  createLineChart(data);
+  createPieChart(data);
+  createBarChart(data);
+  createDailyChart(data);
+}
+
+function updateTable(data) {
+
+  const tableBody = document.getElementById('tableBody');
+  tableBody.innerHTML = '';
+
+  data.slice(0, 20).forEach(item => {
+
+    const row = document.createElement('tr');
+
+    row.innerHTML = `
+      <td>${item.date}</td>
+      <td>${item.temp}°C</td>
+      <td>${item.type}</td>
+    `;
+
+    tableBody.appendChild(row);
+  });
+}
+
+function createLineChart(data) {
+
+  if (lineChart) lineChart.destroy();
+
+  const grouped = {};
+
+  data.forEach(item => {
+
+    const key = item.date;
+
+    if (!grouped[key]) {
+      grouped[key] = [];
+    }
+
+    grouped[key].push(item.temp);
+  });
+
+  const labels = Object.keys(grouped).slice(0, 100);
+
+  const values = labels.map(label => {
+    const arr = grouped[label];
+    return arr.reduce((a, b) => a + b, 0) / arr.length;
+  });
+
+  lineChart = new Chart(document.getElementById('lineChart'), {
+    type: 'line',
+    data: {
+      labels: labels,
+      datasets: [{
+        label: 'Temperatura Média',
+        data: values,
+        borderWidth: 2,
+        tension: 0.3
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false
+    }
+  });
+}
+
+function createPieChart(data) {
+
+  if (pieChart) pieChart.destroy();
+
+  const counts = {
+    In: 0,
+    Out: 0
+  };
+
+  data.forEach(item => {
+    if (counts[item.type] !== undefined) {
+      counts[item.type]++;
+    }
+  });
+
+  pieChart = new Chart(document.getElementById('pieChart'), {
+    type: 'pie',
+    data: {
+      labels: ['In', 'Out'],
+      datasets: [{
+        data: [counts.In, counts.Out]
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false
+    }
+  });
+}
+
+function createBarChart(data) {
+
+  if (barChart) barChart.destroy();
+
+  const grouped = {
+    In: [],
+    Out: []
+  };
+
+  data.forEach(item => {
+    if (grouped[item.type]) {
+      grouped[item.type].push(item.temp);
+    }
+  });
+
+  const avgIn = grouped.In.length
+    ? grouped.In.reduce((a, b) => a + b, 0) / grouped.In.length
+    : 0;
+
+  const avgOut = grouped.Out.length
+    ? grouped.Out.reduce((a, b) => a + b, 0) / grouped.Out.length
+    : 0;
+
+  barChart = new Chart(document.getElementById('barChart'), {
+    type: 'bar',
+    data: {
+      labels: ['In', 'Out'],
+      datasets: [{
+        label: 'Temperatura Média',
+        data: [avgIn.toFixed(2), avgOut.toFixed(2)]
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false
+    }
+  });
+}
+
+function createDailyChart(data) {
+
+  if (dailyChart) dailyChart.destroy();
+
+  const grouped = {};
+
+  data.forEach(item => {
+
+    const key = formatDate(item.parsedDate);
+
+    if (!grouped[key]) {
+      grouped[key] = 0;
+    }
+
+    grouped[key]++;
+  });
+
+  const labels = Object.keys(grouped).slice(0, 60);
+  const values = labels.map(label => grouped[label]);
+
+  dailyChart = new Chart(document.getElementById('dailyChart'), {
+    type: 'bar',
+    data: {
+      labels: labels,
+      datasets: [{
+        label: 'Quantidade de Registros',
+        data: values
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false
+    }
+  });
+}
+
+// Upload automático
+
+document.getElementById('csvFile').addEventListener('change', function(e) {
+
+  const file = e.target.files[0];
+
+  if (file) {
+    loadCSV(file);
+  }
+});
+
+</script>
+
+</body>
+</html>
